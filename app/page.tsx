@@ -60,12 +60,12 @@ type TemplateHeader = (typeof TEMPLATE_HEADERS)[number];
  * Mapea los encabezados de entrada a los encabezados de la plantilla de salida.
  */
 const EXPORT_TEMPLATE_MAP: Record<TemplateHeader, string> = {
-  "Purchase Order": "Referencia",
-  Status: "production", // Valor estático
-  BOL: "BillofLading",
-  INCOTERM: "Grupo de compras",
+  "Purchase Order": "Documento compras",
+  Status: "delivered", // Valor estático
+  BOL: "BOL",
+  INCOTERM: "INCOTERM",
   "Puerto Destino": "ETA a Puerto",
-  "Fecha de Inicio": "Fecha documento",
+  "Fecha de Inicio": "Fecha de Inicio",
   "Fecha Promesa": "Fecha de entrega",
   "Fecha Real": "Fecha de Entrega Real",
 };
@@ -196,8 +196,8 @@ export default function OrderProcessor() {
         const newRow: Record<string, string> = {};
         TEMPLATE_HEADERS.forEach((templateHeader) => {
           const sourceHeader = EXPORT_TEMPLATE_MAP[templateHeader];
-          if (sourceHeader === "production") {
-            newRow[templateHeader] = "production";
+          if (sourceHeader === "delivered") {
+            newRow[templateHeader] = "delivered";
           } else {
             newRow[templateHeader] = String(order[sourceHeader] || "");
           }
@@ -358,24 +358,24 @@ export default function OrderProcessor() {
   const expandedColumns: ColumnsType<Order> = [
     {
       title: "Purchase Order",
-      dataIndex: "Referencia",
-      key: "Referencia",
+      dataIndex: "Documento compras",
+      key: "Documento compras",
     },
     {
       title: "Status",
       dataIndex: "Status",
       key: "Status",
-      render: () => "Production",
+      render: () => "delivered",
     },
     {
       title: "BOL",
-      dataIndex: "BillofLading",
-      key: "BillofLading",
+      dataIndex: "BOL",
+      key: "BOL",
     },
     {
       title: "INCOTERM",
-      dataIndex: "Grupo de compras",
-      key: "Grupo de compras",
+      dataIndex: "INCOTERM",
+      key: "INCOTERM",
     },
     {
       title: "Puerto Destino",
@@ -384,8 +384,8 @@ export default function OrderProcessor() {
     },
     {
       title: "Fecha de Inicio",
-      dataIndex: "Fecha documento",
-      key: "Fecha documento",
+      dataIndex: "Fecha de Inicio",
+      key: "Fecha de Inicio",
     },
     {
       title: "Fecha Promesa",
