@@ -14,11 +14,35 @@ import {
 import * as XLSX from "xlsx";
 import JSZip from "jszip";
 import { UploadOutlined, DownloadOutlined } from "@ant-design/icons";
+import { ColumnsType } from "antd/es/table";
 
 const { Title } = Typography;
 
-// Mapping for the output template based on orders_template.csv
-// Mapeo de los encabezados de salida basado en la plantilla de órdenes
+// ------------------------------------
+// ➡️ Interfaces y Tipos
+// ------------------------------------
+
+/**
+ * Define la estructura de una orden de compra, tal como se lee del archivo de entrada.
+ * Las propiedades son dinámicas, ya que dependen de los encabezados del archivo.
+ */
+interface Order {
+  [key: string]: string | number;
+}
+
+/**
+ * Define la estructura de un grupo de órdenes, agrupadas por proveedor.
+ */
+interface GroupedProvider {
+  key: string;
+  idAcreedor: string | number;
+  proveedor: string;
+  orders: Order[];
+}
+
+/**
+ * Mapeo para los encabezados de salida basados en la plantilla de órdenes.
+ */
 const TEMPLATE_HEADERS = [
   "Purchase Order",
   "Status",
@@ -28,13 +52,16 @@ const TEMPLATE_HEADERS = [
   "Fecha de Inicio",
   "Fecha Promesa",
   "Fecha Real",
-];
+] as const;
 
-// Map input headers to output template headers
-// Mapea los encabezados de entrada a los encabezados de salida
-const EXPORT_TEMPLATE_MAP = {
+type TemplateHeader = (typeof TEMPLATE_HEADERS)[number];
+
+/**
+ * Mapea los encabezados de entrada a los encabezados de la plantilla de salida.
+ */
+const EXPORT_TEMPLATE_MAP: Record<TemplateHeader, string> = {
   "Purchase Order": "Referencia",
-  Status: "production", // Placeholder as per orders_template.csv example
+  Status: "production", // Valor estático
   BOL: "BillofLading",
   INCOTERM: "Grupo de compras",
   "Puerto Destino": "ETA a Puerto",
@@ -43,38 +70,38 @@ const EXPORT_TEMPLATE_MAP = {
   "Fecha Real": "Fecha de Entrega Real",
 };
 
+// ------------------------------------
+// ➡️ Componente Principal
+// ------------------------------------
+
 /**
- * Main application component for order management and export.
  * Componente principal de la aplicación para la gestión y exportación de órdenes.
  */
 export default function OrderProcessor() {
-  const [groupedOrders, setGroupedOrders] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [fileName, setFileName] = useState("");
+  const [groupedOrders, setGroupedOrders] = useState<GroupedProvider[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
+  const [fileName, setFileName] = useState<string>("");
 
   /**
-   * Handles the file upload and processing.
    * Maneja la subida y el procesamiento del archivo.
-   * @param {File} file - The uploaded file.
    */
-  const beforeUpload = (file) => {
+  const beforeUpload = (file: File) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       setLoading(true);
       try {
-        const data = new Uint8Array(e.target.result);
+        const data = new Uint8Array(e.target?.result as ArrayBuffer);
         const workbook = XLSX.read(data, { type: "array" });
         const sheetName = workbook.SheetNames[0];
         const sheet = workbook.Sheets[sheetName];
-        // Using sheet_to_json with a semicolon delimiter for CSVs
-        const jsonData = XLSX.utils.sheet_to_json(sheet, {
+
+        // Usamos la opción 'raw: false' para preservar el formato de los datos
+        const jsonData = XLSX.utils.sheet_to_json<string[]>(sheet, {
           header: 1,
           raw: false,
           defval: "",
-          delimiter: file.name.endsWith(".csv") ? ";" : ",",
         });
 
-        // Get the real headers from the first row of data
         const headers = jsonData[0];
         const orders = jsonData.slice(1);
 
@@ -91,16 +118,13 @@ export default function OrderProcessor() {
 
     reader.readAsArrayBuffer(file);
     setFileName(file.name);
-    return false; // Prevent default upload behavior
+    return false;
   };
 
   /**
-   * Processes the orders and groups them by provider.
    * Procesa las órdenes y las agrupa por proveedor.
-   * @param {Array<Array<any>>} orders - The raw order data.
-   * @param {string[]} headers - The column headers.
    */
-  const processOrders = (orders, headers) => {
+  const processOrders = (orders: string[][], headers: string[]) => {
     const idAcreedorIndex = headers.indexOf("ID Acreedor");
     const proveedorIndex = headers.indexOf("Nombre de Proveedor");
 
@@ -110,14 +134,14 @@ export default function OrderProcessor() {
       return;
     }
 
-    const groupedData = {};
+    const groupedData: Record<string, GroupedProvider> = {};
 
     orders.forEach((row) => {
-      const taxId = row[idAcreedorIndex];
+      const taxId = String(row[idAcreedorIndex]);
       const proveedor = row[proveedorIndex] || "Desconocido";
 
       if (taxId) {
-        const orderObject = {};
+        const orderObject: Order = {};
         headers.forEach((header, index) => {
           orderObject[header] = row[index];
         });
@@ -144,11 +168,9 @@ export default function OrderProcessor() {
   };
 
   /**
-   * Exports orders for a single provider to a CSV file.
    * Exporta las órdenes de un solo proveedor a un archivo CSV.
-   * @param {Object} providerData - The provider's data object.
    */
-  const exportToCSV = (providerData) => {
+  const exportToCSV = (providerData: GroupedProvider) => {
     const dataToExport = [
       {
         "Purchase Order": "Internal ID",
@@ -171,24 +193,20 @@ export default function OrderProcessor() {
         "Fecha Real": "Fecha Real",
       },
       ...providerData.orders.map((order) => {
-        const newRow = {};
+        const newRow: Record<string, string> = {};
         TEMPLATE_HEADERS.forEach((templateHeader) => {
           const sourceHeader = EXPORT_TEMPLATE_MAP[templateHeader];
           if (sourceHeader === "production") {
-            newRow[templateHeader] = "production"; // Set static value
-          } else if (order[sourceHeader] !== undefined) {
-            newRow[templateHeader] = order[sourceHeader];
+            newRow[templateHeader] = "production";
           } else {
-            newRow[templateHeader] = ""; // Empty string if not found
+            newRow[templateHeader] = String(order[sourceHeader] || "");
           }
         });
         return newRow;
       }),
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(dataToExport, {
-      header: TEMPLATE_HEADERS,
-    });
+    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
     XLSX.utils.sheet_add_aoa(
       worksheet,
       [
@@ -205,10 +223,8 @@ export default function OrderProcessor() {
       ],
       { origin: "A1" }
     );
-    // Generate CSV string with semicolon separator
     const csvString = XLSX.utils.sheet_to_csv(worksheet, { FS: ";" });
 
-    // Create a Blob and download
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -221,12 +237,11 @@ export default function OrderProcessor() {
   };
 
   /**
-   * Exports all provider orders to a single ZIP file containing separate CSVs.
    * Exporta todas las órdenes de los proveedores a un solo archivo ZIP.
    */
-  const exportAllToZip = () => {
+  const exportAllToZip = async () => {
     const zip = new JSZip();
-    groupedOrders.forEach((providerData) => {
+    const exportPromises = groupedOrders.map(async (providerData) => {
       const dataToExport = [
         {
           "Purchase Order": "Internal ID",
@@ -249,24 +264,19 @@ export default function OrderProcessor() {
           "Fecha Real": "Fecha Real",
         },
         ...providerData.orders.map((order) => {
-          const newRow = {};
+          const newRow: Record<string, string> = {};
           TEMPLATE_HEADERS.forEach((templateHeader) => {
             const sourceHeader = EXPORT_TEMPLATE_MAP[templateHeader];
             if (sourceHeader === "production") {
               newRow[templateHeader] = "production";
-            } else if (order[sourceHeader] !== undefined) {
-              newRow[templateHeader] = order[sourceHeader];
             } else {
-              newRow[templateHeader] = "";
+              newRow[templateHeader] = String(order[sourceHeader] || "");
             }
           });
           return newRow;
         }),
       ];
-
-      const worksheet = XLSX.utils.json_to_sheet(dataToExport, {
-        header: TEMPLATE_HEADERS,
-      });
+      const worksheet = XLSX.utils.json_to_sheet(dataToExport);
       XLSX.utils.sheet_add_aoa(
         worksheet,
         [
@@ -287,6 +297,8 @@ export default function OrderProcessor() {
       zip.file(`Ordenes_${providerData.idAcreedor}.csv`, csvString);
     });
 
+    await Promise.all(exportPromises);
+
     zip.generateAsync({ type: "blob" }).then((content) => {
       const a = document.createElement("a");
       const url = URL.createObjectURL(content);
@@ -302,9 +314,11 @@ export default function OrderProcessor() {
     });
   };
 
-  // Columns for the main providers table
-  // Columnas para la tabla principal de proveedores
-  const providerColumns = [
+  // ------------------------------------
+  // ➡️ Definición de Columnas para las Tablas de Ant Design
+  // ------------------------------------
+
+  const providerColumns: ColumnsType<GroupedProvider> = [
     {
       title: "ID Acreedor",
       dataIndex: "idAcreedor",
@@ -319,7 +333,7 @@ export default function OrderProcessor() {
       title: "Cantidad de Órdenes",
       dataIndex: "orders",
       key: "orders",
-      render: (orders) => orders.length,
+      render: (orders: Order[]) => orders.length,
     },
     {
       title: "Acciones",
@@ -341,9 +355,7 @@ export default function OrderProcessor() {
     },
   ];
 
-  // Columns for the expanded orders table
-  // Columnas para la tabla expandida de órdenes
-  const expandedColumns = [
+  const expandedColumns: ColumnsType<Order> = [
     {
       title: "Purchase Order",
       dataIndex: "Referencia",
@@ -433,14 +445,14 @@ export default function OrderProcessor() {
       {groupedOrders.length > 0 && (
         <Card className="shadow-lg rounded-lg">
           <Title level={3}>Proveedores y Órdenes</Title>
-          <Table
+          <Table<GroupedProvider>
             columns={providerColumns}
             dataSource={groupedOrders}
             pagination={{ pageSize: 10 }}
             rowKey="idAcreedor"
             expandable={{
               expandedRowRender: (record) => (
-                <Table
+                <Table<Order>
                   columns={expandedColumns}
                   dataSource={record.orders}
                   pagination={{ pageSize: 5 }}
