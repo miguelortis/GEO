@@ -223,7 +223,7 @@ export default function OrderProcessor() {
       ],
       { origin: "A1" }
     );
-    const csvString = XLSX.utils.sheet_to_csv(worksheet, { FS: ";" });
+    const csvString = XLSX.utils.sheet_to_csv(worksheet, { FS: "," });
 
     const blob = new Blob([csvString], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -293,7 +293,7 @@ export default function OrderProcessor() {
         ],
         { origin: "A1" }
       );
-      const csvString = XLSX.utils.sheet_to_csv(worksheet, { FS: ";" });
+      const csvString = XLSX.utils.sheet_to_csv(worksheet, { FS: "," });
       zip.file(`Ordenes_${providerData.idAcreedor}.csv`, csvString);
     });
 
